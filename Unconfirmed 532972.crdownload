@@ -1,0 +1,77 @@
+import streamlit as st
+from models.gemini_bot import generate_answer
+
+st.set_page_config(page_title="Socratic Tutor", layout="centered")
+
+# --- CUSTOM CSS FOR LAYOUT ---
+st.markdown("""
+    <style>
+    /* Adjusts the spacing to accommodate the dropdown below the input */
+    .stChatInputContainer {
+        padding-bottom: 5px !important;
+    }
+    /* Style for the selectbox to make it look integrated */
+    div[data-testid="stSelectbox"] {
+        margin-top: -15px;
+        width: 250px;
+    }
+    </style>
+""", unsafe_allow_html=True)
+
+# Initialize session state for messages
+if "messages" not in st.session_state:
+    st.session_state.messages = []
+
+# --- DISPLAY MESSAGES (MESSAGES FLOW UP) ---
+# Displaying messages before the input container ensures history stays above the controls
+for message in st.session_state.messages:
+    with st.chat_message(message["role"]):
+        st.markdown(message["content"])
+
+# --- BOTTOM INTERFACE (INPUT + DROPDOWN) ---
+# 1. The Textbox (pinned to bottom by Streamlit)
+prompt = st.chat_input("How can I help you today?")
+
+# 2. The Model Dropdown (positioned below the textbox)
+model_options = {
+    "Gemini 3 Flash": "gemini-3-flash-preview",
+    "Gemini 2.5 Flash": "gemini-2.5-flash",
+    "Gemini 2.5 Pro": "gemini-2.5-pro",
+    "Gemini 2 Flash": "gemini-2.0-flash"
+}
+
+# Use columns to align the dropdown to the left or right as per your preference
+col1, col2 = st.columns([1, 1])
+with col1:
+    selected_display_name = st.selectbox(
+        "Model",
+        options=list(model_options.keys()),
+        label_visibility="collapsed",
+        key="model_selector"
+    )
+
+selected_model_id = model_options[selected_display_name]
+
+# --- CHAT LOGIC ---
+if prompt:
+    # 1. Show User Message
+    with st.chat_message("user"):
+        st.markdown(prompt)
+    
+    # 2. Prepare Context (Last 3 conversations = 6 messages)
+    # A conversation is a Pair (User + Assistant). 6 messages covers the last 3 pairs.
+    history_context = st.session_state.messages[-6:]
+
+    # 3. Generate and Show Assistant Response
+    with st.chat_message("assistant"):
+        with st.spinner(f"Thinking with {selected_display_name}..."):
+            response = generate_answer(
+                question=prompt, 
+                model_name=selected_model_id, 
+                history=history_context
+            )
+            st.markdown(response)
+
+    # 4. Save to session history
+    st.session_state.messages.append({"role": "user", "content": prompt})
+    st.session_state.messages.append({"role": "assistant", "content": response})
